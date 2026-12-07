@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="movelikezimo"
+version="${file.jarVersion}"
+displayName="MovelikeZimo"
+description='''Steerable slides and slide cancels with third-person poses and optional TaCZ hitboxes.'''
+
+[[dependencies.movelikezimo]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.0,48)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.movelikezimo]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"

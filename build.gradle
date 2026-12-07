@@ -1,0 +1,41 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'org.parchmentmc.librarian.forgegradle' version '1.2.0.7-dev-SNAPSHOT'
+}
+
+group = 'com.movelikezimo'
+version = '0.1.10'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'parchment', version: '2023.09.03-1.20.1'
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            arg '-mixin.config=movelikezimo.mixins.json'
+            mods { movelikezimo { source sourceSets.main } }
+        }
+        client {}
+        server { args '--nogui' }
+        gameTestServer {
+            workingDirectory layout.buildDirectory.dir('gametest/run').get().asFile
+            jvmArgs '--add-modules=jdk.random'
+            property 'forge.enabledGameTestNamespaces', 'movelikezimo'
+        }
+    }
+}
+
+repositories {
+    maven { url = 'https://www.cursemaven.com'; content { includeGroup 'curse.maven' } }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.0'
+    compileOnly fg.deobf('curse.maven:timeless-and-classics-zero-1028108:6654541-sources-6654543')
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('jar', Jar).configure {
+    manifest { attributes('Implementation-Version': project.version, 'MixinConfigs': 'movelikezimo.mixins.json') }
+    finalizedBy 'reobfJar'
+}

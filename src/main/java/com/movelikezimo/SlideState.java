@@ -1,0 +1,99 @@
+package com.movelikezimo;
+
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.WalkAnimationState;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayDeque;
+
+public final class SlideState {
+    public interface Holder {
+        SlideState movelikezimo$slideState();
+    }
+
+    static final int TICKS = 12;
+    static final int COOLDOWN = 8;
+    public static final EntityDimensions SIZE = EntityDimensions.scalable(.60f, 1.10f);
+    public static final float EYE_HEIGHT = .825f;
+
+    public boolean active;
+    public final ProneState prone = new ProneState();
+    private final ArrayDeque<PoseFrame> history = new ArrayDeque<>();
+    private Boolean slimProfile;
+    private final WalkAnimationState serverStride = new WalkAnimationState();
+    private Vec3 previousStridePosition;
+    int sequence;
+    int remaining;
+    int cooldownUntil;
+    boolean slideKeyLatch;
+    boolean proneKeyLatch;
+    boolean sneakKeyDown;
+    boolean crouchLatched;
+    boolean jumpLatch;
+    Vec3 direction = Vec3.ZERO;
+    Vec3 previousPosition = Vec3.ZERO;
+    private record PoseFrame(BodyPose.Frame pose) {}
+
+    boolean slimProfile(Player player) {
+        if (slimProfile == null) slimProfile = BodyPose.slimProfile(player);
+        return slimProfile;
+    }
+
+    WalkAnimationState stride(Player player) {
+        return player.level().isClientSide ? player.walkAnimation : serverStride;
+    }
+
+    void recordPose(Player player) {
+        Vec3 position = player.position();
+        double delta = previousStridePosition == null ? 0 : position.subtract(previousStridePosition).horizontalDistance();
+        serverStride.update(delta > 2 ? 0 : (float) Mth.clamp(delta * 4, 0, 1), .4f);
+        previousStridePosition = position;
+        if (history.size() == 40) history.removeLast();
+        history.addFirst(new PoseFrame(BodyPose.sample(player, 1)));
+    }
+
+    public boolean hasPoseHistory() { return !history.isEmpty(); }
+
+    public BodyPose.Frame rewoundPose(int ticks) {
+        if (history.isEmpty()) return null;
+        var samples = history.iterator();
+        for (int i = 0; i < ticks && samples.hasNext(); i++) samples.next();
+        return samples.hasNext() ? samples.next().pose() : history.getLast().pose();
+    }
+
+    void clearHistory() {
+        history.clear();
+        previousStridePosition = null;
+        serverStride.setSpeed(0);
+    }
+
+    public static SlideState get(Player player) {
+        return ((Holder) player).movelikezimo$slideState();
+    }
+
+    public static boolean isSlideHeight(double height) { return Math.abs(height - SIZE.height) < 1.0E-4; }
+
+    void setActive(Player player, boolean active) {
+        if (this.active == active) return;
+        this.active = active;
+        player.refreshDimensions();
+    }
+
+    void finish(Player player) {
+        if (!active) return;
+        active = false;
+        Pose pose = player.getPose();
+        if ((pose == Pose.STANDING || pose == Pose.CROUCHING) && !fits(player, pose)) {
+            player.setPose(fits(player, Pose.CROUCHING) ? Pose.CROUCHING : Pose.SWIMMING);
+        } else player.refreshDimensions();
+        remaining = 0;
+        cooldownUntil = player.tickCount + COOLDOWN;
+    }
+
+    private static boolean fits(Player player, Pose pose) {
+        return player.level().noCollision(player, player.getDimensions(pose).makeBoundingBox(player.position()).deflate(1.0E-5));
+    }
+}

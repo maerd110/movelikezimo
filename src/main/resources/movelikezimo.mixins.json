@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "compatibilityLevel": "JAVA_17",
+  "package": "com.movelikezimo.mixin",
+  "plugin": "com.movelikezimo.mixin.SlideMixins",
+  "mixins": ["PlayerMixin", "SprintMixin", "TaczBulletMixin"],
+  "client": ["PlayerRendererMixin", "PlayerModelMixin", "ModelPartMixin", "AgeableListModelMixin", "CapeLayerMixin", "ArmorLayerMixin", "SkinLayersLegMixin", "TaczDebugMixin", "TaczCrawlKeyMixin", "TaczLeftSupportMixin"],
+  "injectors": {"defaultRequire": 1}
+}

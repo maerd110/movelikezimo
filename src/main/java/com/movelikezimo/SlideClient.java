@@ -26,7 +26,7 @@ public final class SlideClient {
     private static final KeyMapping SLIDE = new KeyMapping("key.movelikezimo.slide", KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, "key.categories.movelikezimo");
     private static final KeyMapping PRONE = new KeyMapping("key.movelikezimo.prone", KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, "key.categories.movelikezimo");
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_CONTROL, "key.categories.movelikezimo");
 
     private SlideClient() {}
 

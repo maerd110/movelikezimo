@@ -13,9 +13,12 @@ public final class SlideMixins implements IMixinConfigPlugin {
     @Override public boolean shouldApplyMixin(String target, String mixin) {
         if (!mixin.endsWith("TaczBulletMixin") && !mixin.endsWith("TaczDebugMixin")
                 && !mixin.endsWith("TaczCrawlKeyMixin") && !mixin.endsWith("SkinLayersLegMixin")
-                && !mixin.endsWith("TaczLeftSupportMixin")) return true;
+                && !mixin.endsWith("TaczLeftSupportMixin") && !mixin.endsWith("PresenceFootstepsMixin")) return true;
         try {
             var methods = MixinService.getService().getBytecodeProvider().getClassNode(target).methods;
+            if (mixin.endsWith("PresenceFootstepsMixin")) return methods.stream().anyMatch(method ->
+                    method.name.equals("playAttenuatedSound")
+                            && method.desc.equals("(Lnet/minecraft/world/entity/LivingEntity;Ljava/lang/String;FF)V"));
             if (mixin.endsWith("SkinLayersLegMixin")) return methods.stream().anyMatch(method -> method.name.equals("renderLayers")
                     && method.desc.contains("Ldev/tr7zw/skinlayers/accessor/PlayerSettings;"));
             if (mixin.endsWith("TaczLeftSupportMixin")) return methods.stream().anyMatch(method ->

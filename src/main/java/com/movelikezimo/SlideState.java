@@ -1,5 +1,6 @@
 package com.movelikezimo;
 
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.WalkAnimationState;
@@ -70,6 +71,12 @@ public final class SlideState {
 
     public static SlideState get(Player player) {
         return ((Holder) player).movelikezimo$slideState();
+    }
+
+    public static boolean mutesFootsteps(Entity entity) {
+        if (!(entity instanceof Holder holder)) return false;
+        SlideState state = holder.movelikezimo$slideState();
+        return state != null && state.prone.active();
     }
 
     public static boolean isSlideHeight(double height) { return Math.abs(height - SIZE.height) < 1.0E-4; }

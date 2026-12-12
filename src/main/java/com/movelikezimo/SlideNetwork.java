@@ -10,13 +10,13 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 final class SlideNetwork {
-    private static final String VERSION = "6";
+    private static final String VERSION = "7";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(MovelikeZimo.ID, "slide"), () -> VERSION, VERSION::equals, VERSION::equals);
 
     private record Request(int sequence, boolean start) {}
     private record ProneRequest(int sequence, boolean down, boolean crouch) {}
-    record Status(int entity, int sequence, boolean active, boolean prone, int proneSteps, boolean crouchedStart) {}
+    record Status(int entity, int sequence, boolean active, boolean prone, int proneSteps, boolean crouchedStart, boolean started) {}
 
     private SlideNetwork() {}
 
@@ -39,9 +39,10 @@ final class SlideNetwork {
                     buffer.writeBoolean(message.prone());
                     buffer.writeByte(message.proneSteps());
                     buffer.writeBoolean(message.crouchedStart());
+                    buffer.writeBoolean(message.started());
                 })
                 .decoder(buffer -> new Status(buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(),
-                        buffer.readBoolean(), buffer.readUnsignedByte(), buffer.readBoolean()))
+                        buffer.readBoolean(), buffer.readUnsignedByte(), buffer.readBoolean(), buffer.readBoolean()))
                 .consumerMainThread((message, context) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                         () -> () -> SlideClient.receive(message))).add();
         CHANNEL.messageBuilder(ProneRequest.class, 2, NetworkDirection.PLAY_TO_SERVER)
@@ -66,16 +67,20 @@ final class SlideNetwork {
     }
 
     static void publish(ServerPlayer player) {
-        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), status(player));
+        publish(player, false);
+    }
+
+    static void publish(ServerPlayer player, boolean started) {
+        CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), status(player, started));
     }
 
     static void reply(ServerPlayer recipient, ServerPlayer target) {
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> recipient), status(target));
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> recipient), status(target, false));
     }
 
-    private static Status status(ServerPlayer player) {
+    private static Status status(ServerPlayer player, boolean started) {
         var state = SlideState.get(player);
         return new Status(player.getId(), state.sequence, state.active,
-                state.prone.down(), state.prone.steps(), state.prone.crouchedStart());
+                state.prone.down(), state.prone.steps(), state.prone.crouchedStart(), started);
     }
 }

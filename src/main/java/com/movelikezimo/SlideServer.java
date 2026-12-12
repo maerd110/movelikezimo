@@ -38,8 +38,7 @@ public final class SlideServer {
             state.remaining = SlideState.TICKS + 2;
             state.setActive(player, true);
             stopSprint(player);
-            SlideNetwork.publish(player);
-            SlideSounds.play(player);
+            SlideNetwork.publish(player, true);
         } else if (!start && state.active) {
             stop(player);
         } else {

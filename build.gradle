@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.movelikezimo'
-version = '0.1.11'
+version = '0.1.13'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 minecraft {

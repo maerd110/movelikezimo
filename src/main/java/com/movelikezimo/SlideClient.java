@@ -57,6 +57,7 @@ public final class SlideClient {
             else state.finish(player);
         } else {
             state.setActive(player, true);
+            if (!ownPlayer && status.started()) SlidePlayback.play(player, false);
         }
         if (ownPlayer && status.prone()) state.crouchLatched = false;
         if (!ownPlayer || status.prone() != state.prone.down() || status.crouchedStart() != state.prone.crouchedStart()
@@ -144,6 +145,7 @@ public final class SlideClient {
             state.remaining = SlideState.TICKS;
             state.direction = desiredDirection(player, input);
             state.setActive(player, true);
+            SlidePlayback.play(player, true);
             SlideNetwork.request(++state.sequence, true);
         }
 

@@ -7,21 +7,20 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayDeque;
-
 public final class SlideState {
     public interface Holder {
         SlideState movelikezimo$slideState();
     }
 
     static final int TICKS = 12;
+    static final double MAX_SLIDE_SPEED = .64;
     static final int COOLDOWN = 8;
     public static final EntityDimensions SIZE = EntityDimensions.scalable(.60f, 1.10f);
     public static final float EYE_HEIGHT = .825f;
 
     public boolean active;
     public final ProneState prone = new ProneState();
-    private final ArrayDeque<PoseFrame> history = new ArrayDeque<>();
+    private final PoseHistory history = new PoseHistory();
     private Boolean slimProfile;
     private final WalkAnimationState serverStride = new WalkAnimationState();
     private Vec3 previousStridePosition;
@@ -35,7 +34,6 @@ public final class SlideState {
     boolean jumpLatch;
     Vec3 direction = Vec3.ZERO;
     Vec3 previousPosition = Vec3.ZERO;
-    private record PoseFrame(BodyPose.Frame pose) {}
 
     boolean slimProfile(Player player) {
         if (slimProfile == null) slimProfile = BodyPose.slimProfile(player);
@@ -48,20 +46,20 @@ public final class SlideState {
 
     void recordPose(Player player) {
         Vec3 position = player.position();
+        if (history.discontinuous(position)) clearHistory();
         double delta = previousStridePosition == null ? 0 : position.subtract(previousStridePosition).horizontalDistance();
         serverStride.update(delta > 2 ? 0 : (float) Mth.clamp(delta * 4, 0, 1), .4f);
         previousStridePosition = position;
-        if (history.size() == 40) history.removeLast();
-        history.addFirst(new PoseFrame(BodyPose.sample(player, 1)));
+        history.add(position, BodyPose.sample(player, 1));
     }
 
-    public boolean hasPoseHistory() { return !history.isEmpty(); }
-
-    public BodyPose.Frame rewoundPose(int ticks) {
-        if (history.isEmpty()) return null;
-        var samples = history.iterator();
-        for (int i = 0; i < ticks && samples.hasNext(); i++) samples.next();
-        return samples.hasNext() ? samples.next().pose() : history.getLast().pose();
+    public PoseHistory.Motion motion(Player player, PoseHistory.Window window) {
+        if (history.discontinuous(player.position())) clearHistory();
+        if (!window.live() && !history.isEmpty()) return history.lookup(window);
+        var frame = BodyPose.sample(player, 1);
+        if (frame == null) return null;
+        return window.live() ? PoseHistory.Motion.current(frame, new Vec3(player.xOld, player.yOld, player.zOld), window)
+                : new PoseHistory.Motion(frame, frame.feet(), frame.feet(), frame.feet());
     }
 
     void clearHistory() {

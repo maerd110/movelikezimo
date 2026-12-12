@@ -42,10 +42,6 @@ public final class ProneState {
         if (down && steps == 0) crouchedStart = player.getPose() == Pose.CROUCHING;
         if (!down) crouchedStart = crouch;
         this.down = down;
-        if (down) {
-            player.setSprinting(false);
-            TaczSlide.clearSprint(player);
-        }
         return true;
     }
 

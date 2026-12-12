@@ -2,7 +2,6 @@ package com.movelikezimo;
 
 import com.google.gson.Gson;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -39,13 +38,20 @@ public final class BodyPose {
         Vec3 feet = player.getPosition(partial);
         float look = groundYaw(player, partial);
         float pitch = Mth.lerp(partial, player.xRotO, player.getXRot());
-        if (state.active) return new Frame(feet, look, SlidePose.parts(pitch));
         boolean slim = state.slimProfile(player);
         if (state.prone.active()) return new Frame(feet, look, prone(player, partial, pitch, slim));
-        if (!usesUpright(player)) return null;
+        if (!state.active && !usesUpright(player)) return null;
         float bodyYaw = Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot);
-        float headYaw = Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot);
-        return new Frame(feet, bodyYaw, upright(player, partial, pitch, Mth.wrapDegrees(headYaw - bodyYaw), slim));
+        float headYaw = Mth.wrapDegrees(Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot) - bodyYaw);
+        boolean crouching = player.isCrouching();
+        if (state.active) {
+            // The slide renderer moves the right shoulder but retains the original arm rotations.
+            var arms = arms(player, partial, pitch, headYaw, walkSwing(player, partial), crouching);
+            return new Frame(feet, look, SlidePose.parts(pitch, arms.rightPitch, arms.rightYaw, arms.roll, slim));
+        }
+        // SlideClient.alignModelOrigin cancels the render offset only during a slide or prone transition.
+        return new Frame(feet, bodyYaw, upright(player, partial, pitch, headYaw, slim, crouching,
+                crouching ? SlidePose.CROUCH_MODEL_Y : 0));
     }
 
     public static List<SlidePose.Part> prone(Player player, float partial, float pitch, boolean slim) {
@@ -56,7 +62,7 @@ public final class BodyPose {
         float plant = support(t);
         var stride = SlideState.get(player).stride(player);
         float gait = Mth.sin(stride.position(partial) * 1.25f) * stride.speed(partial) * extend;
-        List<SlidePose.Part> upright = upright(player, partial, pitch, 0, slim, state.crouchedStart());
+        List<SlidePose.Part> upright = upright(player, partial, pitch, 0, slim, state.crouchedStart(), 0);
         var initialBody = upright.get(1);
         Vec3 hips = initialBody.toModel(new Vec3(0, 12, 0))
                 .lerp(new Vec3(0, 17.5, .75), drop).lerp(new Vec3(0, 19.95, 0), extend);
@@ -137,39 +143,44 @@ public final class BodyPose {
                 + part.bounds().getYsize() * y + part.bounds().getZsize() * z) * .5;
     }
 
-    private static List<SlidePose.Part> upright(Player player, float partial, float pitch, float headYaw, boolean slim) {
-        return upright(player, partial, pitch, headYaw, slim, player.getPose() == Pose.CROUCHING);
+    private static float walkSwing(Player player, float partial) {
+        var stride = SlideState.get(player).stride(player);
+        return Mth.cos(stride.position(partial) * .6662f) * Math.min(1, stride.speed(partial));
+    }
+
+    private record Arms(float rightPitch, float rightYaw, float leftPitch, float leftYaw, float roll) {}
+
+    private static Arms arms(Player player, float partial, float pitch, float headYaw, float swing, boolean crouching) {
+        float age = player.tickCount + partial;
+        float roll = Mth.cos(age * .09f) * .05f + .05f;
+        if (TaczSlide.holdingGun(player)) {
+            // TaCZ's default third-person animation replaces vanilla arm pitch and yaw after crouching.
+            float progress = Mth.clamp(TaczSlide.aimingProgress(player), 0, 1);
+            float armPitch = pitch * Mth.DEG_TO_RAD - Mth.lerp(progress, 1.4f, 1.6f);
+            float yaw = headYaw * Mth.DEG_TO_RAD;
+            return new Arms(armPitch, yaw - Mth.lerp(progress, .3f, .35f), armPitch, yaw + .8f, roll);
+        }
+        float bend = crouching ? .4f : 0;
+        float bob = Mth.sin(age * .067f) * .05f;
+        return new Arms(bend - swing + bob, 0, bend + swing - bob, 0, roll);
     }
 
     private static List<SlidePose.Part> upright(Player player, float partial, float pitch, float headYaw,
-                                                boolean slim, boolean crouching) {
-        var stride = SlideState.get(player).stride(player);
-        float swing = stride.position(partial) * .6662f;
-        float amount = Math.min(1, stride.speed(partial));
-        float leg = Mth.cos(swing) * 1.4f * amount;
-        float arm = Mth.cos(swing) * amount;
-        float rightArm = -arm;
-        float leftArm = arm;
-        float rightYaw = 0, leftYaw = 0;
-        if (TaczSlide.holdingGun(player)) {
-            float aim = pitch * Mth.DEG_TO_RAD;
-            boolean right = player.getMainArm() == HumanoidArm.RIGHT;
-            rightArm = aim - (right ? 1.57f : 1.38f);
-            leftArm = aim - (right ? 1.38f : 1.57f);
-            rightYaw = -.24f;
-            leftYaw = .40f;
-        }
-        double y = crouching ? 3.2 : 0;
+                                                boolean slim, boolean crouching, double offsetY) {
+        float swing = walkSwing(player, partial);
+        float leg = swing * 1.4f;
+        var arms = arms(player, partial, pitch, headYaw, swing, crouching);
+        double y = offsetY + (crouching ? 3.2 : 0);
         double z = crouching ? 4 : 0;
-        float shoulder = slim ? 2.5f : 2;
+        double hipY = offsetY + (crouching ? 12.2 : 12);
         return List.of(
-                part(new Vec3(0, crouching ? 4.2 : 0, 0), pitch * Mth.DEG_TO_RAD,
+                part(new Vec3(0, offsetY + (crouching ? 4.2 : 0), 0), pitch * Mth.DEG_TO_RAD,
                         headYaw * Mth.DEG_TO_RAD, 0, HEAD, true),
                 part(new Vec3(0, y, 0), crouching ? .5f : 0, 0, 0, BODY, false),
-                part(new Vec3(-5, shoulder + y, 0), rightArm + (crouching ? .4f : 0), rightYaw, 0, arm(false, slim), false),
-                part(new Vec3(5, shoulder + y, 0), leftArm + (crouching ? .4f : 0), leftYaw, 0, arm(true, slim), false),
-                part(new Vec3(-1.9, crouching ? 12.2 : 12, z), leg, 0, 0, LEG, false),
-                part(new Vec3(1.9, crouching ? 12.2 : 12, z), -leg, 0, 0, LEG, false)
+                part(new Vec3(-5, 2 + y, 0), arms.rightPitch, arms.rightYaw, arms.roll, arm(false, slim), false),
+                part(new Vec3(5, 2 + y, 0), arms.leftPitch, arms.leftYaw, -arms.roll, arm(true, slim), false),
+                part(new Vec3(-1.9, hipY, z), leg, 0, 0, LEG, false),
+                part(new Vec3(1.9, hipY, z), -leg, 0, 0, LEG, false)
         );
     }
 

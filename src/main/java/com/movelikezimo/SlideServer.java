@@ -24,6 +24,11 @@ public final class SlideServer {
         return player.isSprinting() || TaczSlide.sprinting(player);
     }
 
+    private static void stopSprint(ServerPlayer player) {
+        player.setSprinting(false);
+        TaczSlide.clearSprint(player);
+    }
+
     static void request(ServerPlayer player, int sequence, boolean start) {
         var state = SlideState.get(player);
         if (sequence <= state.sequence) return;
@@ -32,8 +37,7 @@ public final class SlideServer {
                 && canMove(player) && player.getCamera() == player && sprinting(player)) {
             state.remaining = SlideState.TICKS + 2;
             state.setActive(player, true);
-            player.setSprinting(false);
-            TaczSlide.clearSprint(player);
+            stopSprint(player);
             SlideNetwork.publish(player);
             SlideSounds.play(player);
         } else if (!start && state.active) {
@@ -53,10 +57,7 @@ public final class SlideServer {
         }
         if (down && state.active) state.finish(player);
         if (state.prone.request(player, down, crouch)) {
-            if (down) {
-                player.setSprinting(false);
-                TaczSlide.clearSprint(player);
-            }
+            if (down) stopSprint(player);
             SlideNetwork.publish(player);
         } else {
             SlideNetwork.reply(player, player);
@@ -74,8 +75,7 @@ public final class SlideServer {
             } else {
                 boolean blocked = state.prone.tick(player);
                 if (blocked || !state.prone.active()) SlideNetwork.publish(player);
-                player.setSprinting(false);
-                TaczSlide.clearSprint(player);
+                stopSprint(player);
             }
         }
         state.recordPose(player);
@@ -83,7 +83,7 @@ public final class SlideServer {
         if (--state.remaining <= 0 || !canMove(player) || player.getCamera() != player) {
             stop(player);
         } else {
-            TaczSlide.clearSprint(player);
+            stopSprint(player);
         }
     }
 

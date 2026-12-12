@@ -9,6 +9,8 @@ import java.util.List;
 public final class SlidePose {
     private static final double MODEL_SCALE = .9375 / 16;
     private static final double MODEL_FLOOR = 1.501 * 16;
+    // PlayerRenderer.getRenderOffset lowers a crouching model before it is scaled.
+    static final double CROUCH_MODEL_Y = .125 / MODEL_SCALE;
     private static final float LEAN = -1.056f;
     private static final float TWIST = -.16f;
     private static final float LEAN_LEFT = .20f;
@@ -23,7 +25,8 @@ public final class SlidePose {
     static double modelFloor() { return MODEL_FLOOR; }
 
     public record Part(Vec3 pivot, float pitch, float yaw, float roll, AABB bounds, boolean head) {
-        Vec3 toPart(Vec3 point) { return point.subtract(pivot).zRot(roll).yRot(-yaw).xRot(pitch); }
+        Vec3 toPart(Vec3 point) { return rotateToPart(point.subtract(pivot)); }
+        private Vec3 rotateToPart(Vec3 delta) { return delta.zRot(roll).yRot(-yaw).xRot(pitch); }
         public Vec3 toModel(Vec3 point) { return point.xRot(-pitch).yRot(yaw).zRot(-roll).add(pivot); }
     }
 
@@ -38,8 +41,17 @@ public final class SlidePose {
     public static final Part LEFT_THIGH = new Part(HIPS.add(1.9, 0, 0), -1.37f, -.70f, 0, LIMB_HALF, false);
     public static final Part LEFT_SHIN = plantedShin(LEFT_THIGH, 2.25f);
     public static final Vec3 RIGHT_SHOULDER = BODY.toModel(new Vec3(-5, 2, 0));
-    public static final Part LEFT_ARM = atFloor(new Part(BODY.toModel(new Vec3(5, 2, 0)), .25f, TWIST, -.81f,
-            new AABB(-1, -2, -2, 3, 10, 2), false));
+    public static final Part LEFT_ARM = supportArm(false);
+    private static final Part SLIM_LEFT_ARM = supportArm(true);
+
+    private static Part supportArm(boolean slim) {
+        return atFloor(new Part(BODY.toModel(new Vec3(5, 2, 0)), .25f, TWIST, -.81f,
+                BodyPose.arm(true, slim), false));
+    }
+
+    public static Part leftArm(boolean slim) {
+        return slim ? SLIM_LEFT_ARM : LEFT_ARM;
+    }
 
     private static Part plantedShin(Part thigh, float yaw) {
         var knee = thigh.toModel(new Vec3(0, LIMB_HALF.maxY, 0));
@@ -65,7 +77,12 @@ public final class SlidePose {
     }
 
     public static List<Part> parts(float pitch) {
-        return List.of(head(pitch), BODY, RIGHT_THIGH, RIGHT_SHIN, LEFT_THIGH, LEFT_SHIN, LEFT_ARM);
+        return parts(pitch, 0, 0, 0, false);
+    }
+
+    static List<Part> parts(float pitch, float rightPitch, float rightYaw, float rightRoll, boolean slim) {
+        var rightArm = new Part(RIGHT_SHOULDER, rightPitch, rightYaw, rightRoll, BodyPose.arm(false, slim), false);
+        return List.of(head(pitch), BODY, RIGHT_THIGH, RIGHT_SHIN, LEFT_THIGH, LEFT_SHIN, leftArm(slim), rightArm);
     }
 
     public static Vec3 toWorld(Vec3 model, Vec3 feet, float yaw) {
@@ -85,22 +102,23 @@ public final class SlidePose {
     }
 
     static Hit clip(Vec3 from, Vec3 to, Vec3 feet, float yaw, List<Part> parts) {
+        return sweep(from, to, feet, feet, yaw, parts);
+    }
+
+    static Hit sweep(Vec3 from, Vec3 to, Vec3 feet, Vec3 nextFeet, float yaw, List<Part> parts) {
         Vec3 start = toModel(from, feet, yaw);
         Vec3 end = toModel(to, feet, yaw);
-        Hit nearest = null;
-        double distance = Double.POSITIVE_INFINITY;
+        Vec3 travel = feet.equals(nextFeet) ? Vec3.ZERO : toModel(nextFeet, feet, yaw).subtract(0, MODEL_FLOOR, 0);
+        double nearest = Double.POSITIVE_INFINITY;
+        boolean headshot = false;
         for (var part : parts) {
-            Vec3 localStart = part.toPart(start);
-            Vec3 intersection = part.bounds.contains(localStart) ? localStart
-                    : part.bounds.clip(localStart, part.toPart(end)).orElse(null);
-            if (intersection == null) continue;
-            Vec3 world = toWorld(part.toModel(intersection), feet, yaw);
-            double hitDistance = from.distanceToSqr(world);
-            if (hitDistance < distance) {
-                distance = hitDistance;
-                nearest = new Hit(world, part.head);
+            Vec3 delta = travel == Vec3.ZERO ? Vec3.ZERO : part.rotateToPart(travel);
+            double t = SweptBox.entry(part.bounds, part.toPart(start), part.toPart(end), delta);
+            if (t < nearest) {
+                nearest = t;
+                headshot = part.head;
             }
         }
-        return nearest;
+        return nearest <= 1 ? new Hit(from.lerp(to, nearest), headshot) : null;
     }
 }

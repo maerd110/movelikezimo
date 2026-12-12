@@ -49,8 +49,8 @@ abstract class PlayerModelMixin {
         var model = (PlayerModel<?>) (Object) this;
         float partial = Mth.clamp(age - player.tickCount, 0, 1);
         float aim = Mth.lerp(partial, player.xRotO, player.getXRot());
+        boolean slim = player instanceof AbstractClientPlayer client && "slim".equals(client.getModelName());
         if (state.prone.active()) {
-            boolean slim = player instanceof AbstractClientPlayer client && "slim".equals(client.getModelName());
             var parts = BodyPose.prone(player, partial, aim, slim);
             SlideLegMesh.place(model.head, parts.get(0));
             SlideLegMesh.place(model.body, parts.get(1));
@@ -61,7 +61,7 @@ abstract class PlayerModelMixin {
             SlideLegMesh.poseSkin(parts);
         } else {
             SlideLegMesh.resetSkin();
-            movelikezimo$applySlide(model, aim);
+            movelikezimo$applySlide(model, aim, slim);
         }
         movelikezimo$splitLegs(model, player);
         model.hat.copyFrom(model.head);
@@ -73,14 +73,15 @@ abstract class PlayerModelMixin {
     }
 
     @Unique
-    private void movelikezimo$applySlide(PlayerModel<?> model, float aim) {
+    private void movelikezimo$applySlide(PlayerModel<?> model, float aim, boolean slim) {
         SlideLegMesh.place(model.head, SlidePose.head(aim));
         SlideLegMesh.place(model.body, SlidePose.BODY);
         SlideLegMesh.place(model.rightLeg, SlidePose.RIGHT_THIGH);
         SlideLegMesh.place(model.leftLeg, SlidePose.LEFT_THIGH);
+        // Preserve the animation supplied by TaCZ or another renderer on the weapon arm.
         var shoulder = SlidePose.RIGHT_SHOULDER;
         model.rightArm.setPos((float) shoulder.x, (float) shoulder.y, (float) shoulder.z);
-        SlideLegMesh.place(model.leftArm, SlidePose.LEFT_ARM);
+        SlideLegMesh.place(model.leftArm, SlidePose.leftArm(slim));
     }
 
     @Unique

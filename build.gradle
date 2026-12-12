@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.movelikezimo'
-version = '0.1.10'
+version = '0.1.11'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 minecraft {
@@ -35,6 +35,16 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.register('poseRegression', JavaExec) {
+    group = 'verification'
+    description = 'Checks player hit detection without starting Minecraft.'
+    dependsOn testClasses
+    workingDir = layout.buildDirectory.get().asFile
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.movelikezimo.PoseRegression'
+}
+tasks.named('check') { dependsOn 'poseRegression' }
+
 tasks.named('jar', Jar).configure {
     manifest { attributes('Implementation-Version': project.version, 'MixinConfigs': 'movelikezimo.mixins.json') }
     finalizedBy 'reobfJar'

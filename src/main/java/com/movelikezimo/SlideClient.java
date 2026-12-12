@@ -1,6 +1,10 @@
 package com.movelikezimo;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
+import com.tacz.guns.api.entity.IGunOperator;
+import com.tacz.guns.client.gameplay.LocalPlayerSprint;
+import com.tacz.guns.client.input.ShootKey;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -115,7 +119,6 @@ public final class SlideClient {
             input.shiftKeyDown = false;
             applyCrawlInput(player, input);
             player.setSprinting(false);
-            TaczSlide.clearSprint(player);
             return;
         }
         if (crouchPressed || input.jumping || !control) state.crouchLatched = false;
@@ -145,9 +148,8 @@ public final class SlideClient {
         }
 
         state.previousPosition = player.position();
-        double speed = Mth.lerp((state.remaining-- - 1) / (double) (SlideState.TICKS - 1), .28, .64);
+        double speed = Mth.lerp((state.remaining-- - 1) / (double) (SlideState.TICKS - 1), .28, SlideState.MAX_SLIDE_SPEED);
         player.setSprinting(false);
-        TaczSlide.clearSprint(player);
         player.setDeltaMovement(state.direction.x * speed, player.getDeltaMovement().y, state.direction.z * speed);
         // Vanilla still handles gravity, steps, the floor and collision. Only replace horizontal input acceleration.
         input.leftImpulse = 0;
@@ -181,7 +183,16 @@ public final class SlideClient {
         }
         if (canResume && player.onGround() && input.forwardImpulse > .8f && !input.shiftKeyDown
                 && !player.isUsingItem() && (player.getFoodData().getFoodLevel() > 6 || player.getAbilities().mayfly)
-                && TaczSlide.canResumeSprint(player)) player.setSprinting(true);
+                && (!TaczSlide.holdingGun(player) || TaczInput.canResumeSprint(player))) player.setSprinting(true);
+    }
+
+    // This call site is outside vanilla aiStep, so TaCZ's sprint hook does not cover it.
+    private static final class TaczInput {
+        static boolean canResumeSprint(LocalPlayer player) {
+            return !LocalPlayerSprint.stopSprint && !ShootKey.SHOOT_KEY.isDown()
+                    && !IClientPlayerGunOperator.fromLocalPlayer(player).isAim()
+                    && IGunOperator.fromLivingEntity(player).getProcessedSprintStatus(true);
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
